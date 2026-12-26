@@ -56,6 +56,10 @@ In a copy of this folder:
 Copyright (C) 2026 the Slipring for Mac authors. Free software under the
 [GNU General Public License](LICENSE), version 3 or later (`GPL-3.0-or-later`). It comes with no warranty.
 
+You can also use Anchen Li’s independently reusable original code and documentation under
+[MITNC-1.0](LICENSE-MITNC). This option excludes third-party material and the bundled model.
+The complete program remains available under GPL-3.0-or-later.
+
 - [Slipring](https://github.com/AhsanAyaz/slipring), Copyright (C) 2026 Muhammad Ahsan Ayaz,
   `GPL-3.0-or-later`: the idea, the gesture and the teleport effect. This version was written for macOS
   in Rust in December 2026 and works differently inside.
