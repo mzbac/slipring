@@ -1,0 +1,25 @@
+[package]
+name = "slipring"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.87"
+description = "macOS CLI that swaps you for an empty-room plate on webcam"
+license = "GPL-3.0-or-later"
+publish = false
+
+[lib]
+name = "slipring_core"
+
+[[bin]]
+name = "slipring"
+path = "src/bin/slipring.rs"
+
+[dependencies]
+
+# Unoptimized pixel loops cannot keep up with 30 fps.
+[profile.dev]
+opt-level = 1
+
+[profile.release]
+opt-level = 3
+panic = "abort"

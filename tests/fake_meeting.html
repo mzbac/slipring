@@ -1,0 +1,75 @@
+<!doctype html>
+<title>Fake meeting</title>
+<select id="cameras"></select><button id="join">Join</button>
+<video id="self" muted playsinline></video><video id="remote" muted playsinline></video>
+<script nonce="slipring">
+// Behaves like a meeting site: green room, camera picker, then a real WebRTC call to a second peer.
+const report = (m) => fetch("/report?" + encodeURIComponent(m));
+const $ = (id) => document.getElementById(id);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function colorOf(video, ctx) {
+  ctx.drawImage(video, 0, 0, 16, 16);
+  const [r, g, b] = ctx.getImageData(8, 8, 1, 1).data;
+  return r > 190 && g < 70 ? "red" : g > 140 && r < 70 ? "green" : "other";
+}
+
+async function greenRoom() {
+  await report("permission " + (await navigator.permissions.query({ name: "camera" })).state);
+  const before = (await navigator.mediaDevices.enumerateDevices()).find((d) => d.kind === "videoinput");
+  await report("name before asking (" + before.label + before.deviceId + ")");
+  // Sites first ask without naming a camera, then list devices.
+  const first = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
+  await report("default " + first.getVideoTracks()[0].label);
+  first.getTracks().forEach((t) => t.stop());
+  const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === "videoinput");
+  for (const c of cams) $("cameras").add(new Option(c.label, c.deviceId));
+  await report("first camera " + cams[0].label + " " + (cams[0] instanceof MediaDeviceInfo));
+}
+
+async function call() {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: true,
+    video: { deviceId: { exact: $("cameras").value }, width: { ideal: 1280 }, height: { ideal: 720 } },
+  });
+  const [camera] = stream.getVideoTracks();
+  await report("joined " + camera.label + " with audio tracks " + stream.getAudioTracks().length);
+  $("self").srcObject = new MediaStream([camera.clone()]);
+  $("self").play();
+
+  const me = new RTCPeerConnection(), them = new RTCPeerConnection();
+  me.onicecandidate = (e) => them.addIceCandidate(e.candidate);
+  them.onicecandidate = (e) => me.addIceCandidate(e.candidate);
+  const incoming = new MediaStream();
+  them.ontrack = (e) => incoming.addTrack(e.track);
+  stream.getTracks().forEach((t) => me.addTrack(t, stream));
+  await me.setLocalDescription();
+  await them.setRemoteDescription(me.localDescription);
+  await them.setLocalDescription();
+  await me.setRemoteDescription(them.localDescription);
+
+  const remote = $("remote");
+  remote.srcObject = incoming;
+  await remote.play();
+  const ctx = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+  const quality = () => $("self").getVideoPlaybackQuality().totalVideoFrames;
+  let last = "", t0 = 0, n0 = 0;
+  for (const end = performance.now() + 5000; performance.now() < end; await wait(50)) {
+    const color = colorOf(remote, ctx);
+    if (color !== last && color !== "other") await report("remote sees " + color);
+    if (color === "green" && !t0) { t0 = performance.now(); n0 = quality(); }
+    last = color;
+  }
+  const fps = (quality() - n0) / (performance.now() - t0) * 1000;
+  await report("fps " + Math.round(fps));
+
+  camera.enabled = false; // the site's own camera button
+  await wait(1500);
+  ctx.drawImage(remote, 0, 0, 16, 16);
+  await report("camera off is black " + (Math.max(...ctx.getImageData(8, 8, 1, 1).data.slice(0, 3)) < 40));
+  await report("done");
+}
+
+$("join").onclick = () => call().catch((e) => report("error " + e));
+greenRoom().then(() => $("join").click()).catch((e) => report("error " + e));
+</script>
